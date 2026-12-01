@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  MAX_FAVOURITES, TYPE_ORDER, canTake, collectWork, columnCount, countByType, dealColumns, filterWork,
-  groupWork, handoffPath, layoutLineage, neighbour, projectOf, pruneIds, readHandoff, sourceUrlFor,
-  suggestNext, suggestType, toggleId, waveBars,
+  DEFAULT_IMAGE_SIZE, IMAGE_SIZE_PRESETS, MAX_FAVOURITES, TYPE_INFO, TYPE_ORDER, canTake, collectWork, columnCount,
+  countByType, dealColumns, filterWork, groupWork, handoffPath, imageSizeOrDefault, isValidImageDimension, layoutLineage,
+  neighbour, parseImageSize, projectOf, pruneIds, readHandoff, sourceUrlFor, suggestNext, suggestType, toggleId, waveBars,
 } from '../src/utils/studioWork.js'
 import {
   FAVOURITES_KEY, MEDIA_STORAGE_KEYS, clearAllMediaHistory,
@@ -260,4 +260,31 @@ test('a 3D result is titled by the label, else the motion prompt, else the file 
   assert.equal(title({ label: 'A vase' }), 'A vase')
   assert.equal(title({ inputs: { prompt: { type: 'text', data: 'Walk forward and wave' } } }), 'Walk forward and wave')
   assert.equal(title({}), 'out.glb')
+})
+
+test('image sizes accept a valid custom width and height', () => {
+  assert.deepEqual(parseImageSize('768x1280'), { width: 768, height: 1280 })
+  assert.deepEqual(parseImageSize('64x4096'), { width: 64, height: 4096 })
+  assert.equal(isValidImageDimension(1024), true)
+  assert.equal(isValidImageDimension('1024'), true)
+})
+
+test('image sizes reject out-of-range and off-step dimensions', () => {
+  assert.equal(parseImageSize('56x512'), null, 'below the minimum')
+  assert.equal(parseImageSize('512x4104'), null, 'above the maximum')
+  assert.equal(parseImageSize('1001x512'), null, 'not a multiple of the step')
+  assert.equal(parseImageSize('512y512'), null)
+  assert.equal(parseImageSize(''), null)
+})
+
+test('imageSizeOrDefault keeps a valid custom size and falls back on junk', () => {
+  assert.equal(imageSizeOrDefault('768x1280'), '768x1280')
+  assert.equal(imageSizeOrDefault('1001x512'), DEFAULT_IMAGE_SIZE)
+  assert.equal(imageSizeOrDefault(''), DEFAULT_IMAGE_SIZE)
+  assert.equal(imageSizeOrDefault(undefined), DEFAULT_IMAGE_SIZE)
+})
+
+test('the images presets exist in one place', () => {
+  assert.deepEqual(TYPE_INFO.images.sizes, IMAGE_SIZE_PRESETS)
+  assert.equal(TYPE_INFO.images.defaultSize, DEFAULT_IMAGE_SIZE)
 })

@@ -12,6 +12,7 @@ const compose = (page) => page.locator('[data-testid="ws-compose"]')
 const prompt = (page) => compose(page).locator('textarea').first()
 const generate = (page) => compose(page).locator('button[type="submit"]')
 const tile = (page) => page.locator('[data-testid="media-history-item"]')
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
 async function setup(page, opts = {}) {
   await mockStudio(page, opts)
@@ -190,6 +191,51 @@ test.describe('Workspace frame (Images)', () => {
     await expect(from).toContainText('animate')
     await from.getByRole('link').click()
     await expect(page).toHaveURL(/\/app\/addons\/studio\/studio\?work=img-harbour$/)
+  })
+
+  test('a custom width and height are sent as WIDTHxHEIGHT', async ({ page }) => {
+    await setup(page)
+    let body
+    await page.route('**/v1/images/generations', route => { body = route.request().postDataJSON(); return route.fulfill({ json: { data: [{ url: '/generated-images/custom.png' }] } }) })
+    await page.goto('/app/addons/studio/studio/images')
+    await prompt(page).fill('a brass orrery')
+    await page.locator('[data-testid="ws-size"]').selectOption('custom')
+    await page.locator('[data-testid="ws-size-width"]').fill('768')
+    await page.locator('[data-testid="ws-size-height"]').fill('512')
+    await generate(page).click()
+    await expect.poll(() => body?.size).toBe('768x512')
+    await expect(page.locator('[data-testid="ws-result"]')).toBeVisible()
+  })
+
+  test('a custom size that is not a whole step cannot run until it is corrected', async ({ page }) => {
+    await setup(page)
+    await page.goto('/app/addons/studio/studio/images')
+    await prompt(page).fill('a brass orrery')
+    await page.locator('[data-testid="ws-size"]').selectOption('custom')
+    await page.locator('[data-testid="ws-size-width"]').fill('1001')
+    await page.locator('[data-testid="ws-size-height"]').fill('512')
+    const hint = page.locator('[data-testid="ws-size-hint"]')
+    await expect(hint).toBeVisible()
+    await expect(generate(page)).toBeDisabled()
+    await page.locator('[data-testid="ws-size-width"]').fill('1000')
+    await expect(hint).toHaveCount(0)
+    await expect(generate(page)).toBeEnabled()
+  })
+
+  test('a custom size is sent the same when the run starts from an image', async ({ page }) => {
+    await setup(page)
+    let body
+    await page.route('**/v1/images/generations', route => { body = route.request().postDataJSON(); return route.fulfill({ json: { data: [{ url: '/generated-images/edited.png' }] } }) })
+    await page.goto('/app/addons/studio/studio/images')
+    await compose(page).locator('input[type="file"]').first().setInputFiles({ name: 'source.png', mimeType: 'image/png', buffer: PNG })
+    await expect(compose(page).locator('.studio-ws-source--filled')).toBeVisible()
+    await prompt(page).fill('a brass orrery')
+    await page.locator('[data-testid="ws-size"]').selectOption('custom')
+    await page.locator('[data-testid="ws-size-width"]').fill('768')
+    await page.locator('[data-testid="ws-size-height"]').fill('512')
+    await generate(page).click()
+    await expect.poll(() => body?.size).toBe('768x512')
+    expect(body.file).toBeTruthy()
   })
 
   test('Re-run with edits loads the take, outlines and lists what changed, and runs the edited values', async ({ page }) => {

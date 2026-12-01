@@ -78,7 +78,7 @@ export function ToggleChip({ label, on, onChange, changed, testId }) {
 
 // A short typed value drawn as a chip with its name in front: a duration, a
 // frame rate.
-export function ChipInput({ label, value, onChange, placeholder, type = 'text', step, min, changed, testId, width, id: given }) {
+export function ChipInput({ label, value, onChange, placeholder, type = 'text', step, min, max, inputMode, invalid, ariaLabel, changed, disabled, testId, width, id: given }) {
   const generated = useId()
   const id = given || generated
   return (
@@ -90,6 +90,11 @@ export function ChipInput({ label, value, onChange, placeholder, type = 'text', 
         type={type}
         step={step}
         min={min}
+        max={max}
+        inputMode={inputMode}
+        aria-label={ariaLabel}
+        aria-invalid={invalid || undefined}
+        disabled={disabled}
         value={value}
         placeholder={placeholder}
         data-testid={testId}

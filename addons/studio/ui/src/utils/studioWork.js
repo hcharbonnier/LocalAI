@@ -13,6 +13,31 @@
 
 export const TYPE_ORDER = ['images', 'video', 'threed', 'tts', 'sound', 'transform', 'diarization']
 
+// The square sizes the Images workspace offers as one click. A custom width and
+// height are allowed too: the API takes any `WIDTHxHEIGHT` string.
+export const IMAGE_SIZE_PRESETS = ['256x256', '512x512', '768x768', '1024x1024']
+export const DEFAULT_IMAGE_SIZE = '512x512'
+export const IMAGE_DIMENSION_MIN = 64
+export const IMAGE_DIMENSION_MAX = 4096
+export const IMAGE_DIMENSION_STEP = 8
+
+export function isValidImageDimension(value) {
+  const text = String(value ?? '').trim()
+  if (!/^\d+$/.test(text)) return false
+  const n = Number(text)
+  return n >= IMAGE_DIMENSION_MIN && n <= IMAGE_DIMENSION_MAX && n % IMAGE_DIMENSION_STEP === 0
+}
+
+export function parseImageSize(size) {
+  const dims = parseSize(size)
+  if (!dims) return null
+  return isValidImageDimension(dims.width) && isValidImageDimension(dims.height) ? dims : null
+}
+
+export function imageSizeOrDefault(size) {
+  return parseImageSize(size) ? size : DEFAULT_IMAGE_SIZE
+}
+
 // What the front page needs to know about each workspace that the workspaces
 // themselves do not export:
 //   media   the useMediaHistory key (null for 3D, which has its own store)
@@ -22,7 +47,7 @@ export const TYPE_ORDER = ['images', 'video', 'threed', 'tts', 'sound', 'transfo
 //   sizes   the sizes its form offers, when it has a size control
 //   tag     the gallery tag used to suggest a model when none is installed
 export const TYPE_INFO = {
-  images: { media: 'image', kind: 'image', input: 'text', source: 'image', sizes: ['256x256', '512x512', '768x768', '1024x1024'], defaultSize: '512x512', maxCount: 4, tag: 'text-to-image' },
+  images: { media: 'image', kind: 'image', input: 'text', source: 'image', sizes: IMAGE_SIZE_PRESETS, defaultSize: DEFAULT_IMAGE_SIZE, maxCount: 4, tag: 'text-to-image' },
   video: { media: 'video', kind: 'video', input: 'text', source: 'image', sizes: ['256x256', '512x512', '768x768', '1024x1024', '832x480', '1280x720'], defaultSize: '512x512', tag: 'text-to-video' },
   threed: { media: null, kind: 'mesh', input: 'file', source: 'image', needsSource: true, tag: 'image-to-3d' },
   tts: { media: 'tts', kind: 'audio', input: 'text', source: null, tag: 'tts' },

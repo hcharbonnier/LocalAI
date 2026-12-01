@@ -9,17 +9,16 @@ import Lightbox from '../components/Lightbox'
 import { imageApi, fileToBase64 } from '../utils/api'
 import { useMediaHistory } from '../hooks/useMediaHistory'
 import { useStudioHandoff, useHandoffSource, blobToImageInput } from '../hooks/useStudioHandoff'
-import { parseSize } from '../utils/studioWork'
+import { imageSizeOrDefault, parseImageSize, parseSize } from '../utils/studioWork'
 // eslint-disable-next-line no-unused-vars
 import HandoffNote from '../components/studio/HandoffNote'
+import ImageSizeField from '../components/studio/ImageSizeField'
 import {
   // eslint-disable-next-line no-unused-vars
   Workspace, ComposeCard, ChipSelect, ModelChip, Field, Fold, SourceChip, Starters, RunArea, JobCard, FailedCard, ResultCard, ResultsStrip, EmptyRun,
 } from '../components/studio/Workspace'
 import { foldSummary, useWorkspace } from '../hooks/useWorkspace'
 import Icon from '../components/Icon'
-
-const SIZES = ['256x256', '512x512', '768x768', '1024x1024']
 
 export default function ImageGen() {
   const { model: urlModel } = useParams()
@@ -30,7 +29,11 @@ export default function ImageGen() {
   const [model, setModel] = useState(urlModel || handoff.model || '')
   const [prompt, setPrompt] = useState(handoff.prompt)
   const [negativePrompt, setNegativePrompt] = useState('')
-  const [size, setSize] = useState(SIZES.includes(handoff.size) ? handoff.size : '512x512')
+  const [size, setSize] = useState(imageSizeOrDefault(handoff.size))
+  const [sizeValid, setSizeValid] = useState(true)
+  // Bumped on Re-run with edits, which can re-apply the size already in the
+  // form: the field remounts so a half-typed custom size does not survive it.
+  const [sizeEpoch, setSizeEpoch] = useState(0)
   const [count, setCount] = useState(Math.min(4, handoff.count || 1))
   const [steps, setSteps] = useState('')
   const [seed, setSeed] = useState('')
@@ -65,6 +68,7 @@ export default function ImageGen() {
   const item = ws.itemById(activeEntry?.id)
 
   const run = async () => {
+    if (!sizeValid) { addToast(t('image.labels.sizeInvalid'), 'warning'); return }
     if (!prompt.trim()) { addToast(t('image.toasts.noPrompt'), 'warning'); return }
     if (!model) { addToast(t('image.toasts.noModel'), 'warning'); return }
 
@@ -120,7 +124,7 @@ export default function ImageGen() {
     const next = {
       prompt: entry.prompt || '',
       model: entry.model || model,
-      size: SIZES.includes(p.size) ? p.size : size,
+      size: parseImageSize(p.size) ? p.size : size,
       count: String(Math.min(4, Number(p.count) || 1)),
       steps: p.steps ? String(p.steps) : '',
       seed: p.seed ? String(p.seed) : '',
@@ -128,6 +132,8 @@ export default function ImageGen() {
     }
     setPrompt(next.prompt); setModel(next.model); setSize(next.size); setCount(Number(next.count))
     setSteps(next.steps); setSeed(next.seed); setNegativePrompt(next.negative)
+    setSizeValid(true)
+    setSizeEpoch(n => n + 1)
     if (next.steps || next.seed || next.negative) setShowAdvanced(true)
     selectEntry(null)
     ws.begin(next)
@@ -145,7 +151,8 @@ export default function ImageGen() {
   const installed = ws.installed.byType.images
   const noModel = !ws.installed.loading && !ws.installed.error && installed.length === 0
   const why = noModel ? t('studio.composer.whyModel', { type: t('studio.tabs.images') })
-    : !prompt.trim() ? t('studio.composer.whyPrompt') : ''
+    : !prompt.trim() ? t('studio.composer.whyPrompt')
+      : !sizeValid ? t('image.labels.sizeInvalid') : ''
   const dims = parseSize(size)
 
   return (
@@ -180,7 +187,7 @@ export default function ImageGen() {
         noModel={noModel ? { type: 'images', label: t('studio.tabs.images'), onChanged: ws.installed.refetch } : null}
         options={<>
           <ModelChip value={model} onChange={setModel} capability={CAP_IMAGE} changed={changed.has('model')} />
-          <ChipSelect label={t('image.labels.size')} value={size} onChange={setSize} options={SIZES.map(s => ({ value: s, label: s.replace('x', ' × ') }))} changed={changed.has('size')} testId="ws-size" />
+          <ImageSizeField key={sizeEpoch} label={t('image.labels.size')} value={size} onChange={setSize} onValidityChange={setSizeValid} changed={changed.has('size')} testId="ws-size" />
           <ChipSelect label={t('image.labels.count')} value={String(count)} onChange={(v) => setCount(parseInt(v) || 1)} options={[1, 2, 3, 4].map(n => ({ value: String(n), label: t('studio.composer.countOption', { count: n }) }))} mono={false} changed={changed.has('count')} testId="ws-count" />
         </>}
         fold={
@@ -205,7 +212,7 @@ export default function ImageGen() {
           </Fold>
         }
         changes={changes}
-        submit={{ label: t('image.actions.generate'), busyLabel: t('image.actions.generating'), busy: loading, disabled: !model || !prompt.trim() || noModel, why }}
+        submit={{ label: t('image.actions.generate'), busyLabel: t('image.actions.generating'), busy: loading, disabled: !model || !prompt.trim() || noModel || !sizeValid, why }}
       >
         <textarea
           className="studio-ws-prompt textarea"
